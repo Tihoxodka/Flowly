@@ -7,7 +7,7 @@ import {state} from '../state.js';
 import {card,pill} from './shared.js';
 
 /** "Jun 2028" for a month index @param {number} i */
-const monthLabel=i=>`${mon(i%12)} ${Math.floor(i/12)}`;
+const monthLabel=i=>i==null?T('More than 50 years'):`${mon(i%12)} ${Math.floor(i/12)}`;
 const owedOf=list=>list.reduce((s,a)=>s+(+a.bal||0),0);
 
 /** Total owed, by kind, and card utilization @param {Account[]} cards @param {Account[]} loans */
@@ -29,18 +29,20 @@ function planInputs(extra,st){
 /** When each debt is paid off, with minimums only and with the plan @param {Payoff} p with the plan @param {Payoff|null} b minimums only */
 function payoffTable(p,b){
   const row=a=>html`<tr><td>${a.name}</td><td class="num">${f2(+a.bal)}</td><td class="num">${(+a.apr||0)}%</td><td class="num">${f2(+a.min)}</td><td>${
-    b&&b.done[a.id]!=null?monthLabel(b.done[a.id]):'—'}</td><td><b>${monthLabel(p.done[a.id])}</b></td></tr>`;
+    b?monthLabel(b.done[a.id]):'—'}</td><td><b>${monthLabel(p.done[a.id])}</b></td></tr>`;
   return html`<div class="scroll" style="margin-top:12px"><table><thead><tr><th>${T('Debt')}</th><th class="num">${
     T('Owed')}</th><th class="num">APR</th><th class="num">${
     T('Payment')}</th><th>${T('Minimums only')}</th><th>${T('With your plan')}</th></tr></thead><tbody>${
-    state.plan.accounts.filter(a=>p.done[a.id]!=null).map(row)}</tbody></table></div>`;
+    state.plan.accounts.filter(a=>p.ids.includes(a.id)).map(row)}</tbody></table></div>`;
 }
 /** The payoff planner's result @param {number} extra @param {Payoff|null} p @param {Payoff|null} b */
 function payoffResult(extra,p,b){
   if(!p)return html`<div class="empty">${T('No interest-bearing debt with a monthly payment. Add an APR and payment to a loan or card to plan a payoff.')}</div>`;
-  const sooner=extra&&b?html`<small>${T('{months} sooner than minimums only',{months:`${b.last-p.last} ${TN(b.last-p.last,'month','months')}`})}</small>`:'';
-  const saved=extra&&b?html`<small>${T('{amt} saved',{amt:f0(b.interest-p.interest)})}</small>`:'';
-  return html`<div class="cards">${card(T('Debt-free'),monthLabel(p.last),sooner)}${card(T('Interest you’ll pay'),f0(p.interest),saved)}</div>
+  /* a debt that is never paid off has no last month and no total interest */
+  const both=extra&&b&&b.last!=null&&p.last!=null;
+  const sooner=both?html`<small>${T('{months} sooner than minimums only',{months:`${b.last-p.last} ${TN(b.last-p.last,'month','months')}`})}</small>`:'';
+  const saved=both?html`<small>${T('{amt} saved',{amt:f0(b.interest-p.interest)})}</small>`:'';
+  return html`<div class="cards">${card(T('Debt-free'),monthLabel(p.last),sooner)}${card(T('Interest you’ll pay'),p.last==null?'—':f0(p.interest),saved)}</div>
   ${payoffTable(p,b)}
   <p class="muted small">${T('Extra money goes to one debt at a time; when a debt is paid off, its payment rolls to the next. Cards you pay in full each month aren’t included, since they cost no interest.')}</p>`;
 }

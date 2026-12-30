@@ -5,6 +5,7 @@ import './events.js';
 import {restore} from './data/backup.js';
 import {blank,upgrade} from './data/clean.js';
 import {DESK} from './ai/caps.js';
+import {keepPaid} from './model/project.js';
 import {S,allMonths,ensureTx,flushAll,folderDb,lget,moveOldKeys,okMsg,pull,pullAll,sRead,savePlan,status} from './data/storage.js';
 import {state} from './state.js';
 import {chrome,loadTheme} from './ui/chrome.js';
@@ -37,7 +38,7 @@ addEventListener('pagehide',flushAll);
   try{state.plan=Object.assign(blank(),await sRead('plan')||{})}
   catch(e){S.locked=true;state.plan=blank();status(T('Load failed: reload before editing'),'bad')}
   if(!S.locked)status(okMsg());
-  if(upgrade(state.plan))savePlan();
+  {const old=upgrade(state.plan),kept=keepPaid();if(old||kept)savePlan()}
   const ui=lget('ui');if(ui&&VIEWS[ui.tab]&&ui.tab!=='kickoff')state.tab=ui.tab;
   if(state.plan.kickoff&&!state.plan.kickDone&&state.plan.accounts.length)state.tab='kickoff';
   render();

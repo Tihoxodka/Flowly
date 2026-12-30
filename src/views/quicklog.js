@@ -16,7 +16,7 @@ export function qaHtml(){
   const merch=Object.values(state.plan.merch||{}),ms=merch.map(v=>v.desc).sort((a,b)=>a.localeCompare(b));
   const cats=state.plan.cats.map(c=>c.name).concat(['Uncategorized']);
   /* the category used most by known merchants comes preselected */
-  const fr=dict();merch.forEach(v=>fr[v.cat]=(fr[v.cat]||0)+1);const dc=Object.keys(fr).sort((x,y)=>fr[y]-fr[x])[0]||'Uncategorized';
+  const fr=dict();merch.filter(v=>cats.includes(v.cat)).forEach(v=>fr[v.cat]=(fr[v.cat]||0)+1);const dc=Object.keys(fr).sort((x,y)=>fr[y]-fr[x])[0]||'Uncategorized';
   return html`<form class="qa" id="qa" autocomplete="off">
   <label>${T('Date')}<input id="qa-date" type="date" value="${d}" required></label>
   <label>${T('Amount')}<input id="qa-amt" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0.00" required></label>
@@ -32,8 +32,9 @@ export function wireQA(){
   const f=$('#qa');if(!f)return;
   $('#qa-desc').addEventListener('change',()=>{
     const v=$('#qa-desc').value.trim(),mm=state.plan.merch?.[v.toLowerCase()];
-    if(mm){$('#qa-cat').value=mm.cat;$('#qa-tag').value=mm.tag||'';if(mm.acct)$('#qa-acct').value=mm.acct}
-    else{const c=catFor(v,-1);if(c!=='Uncategorized'&&[...$('#qa-cat').options].some(o=>o.value===c))$('#qa-cat').value=c}
+    const has=c=>[...$('#qa-cat').options].some(o=>o.value===c);
+    if(mm){if(has(mm.cat))$('#qa-cat').value=mm.cat;$('#qa-tag').value=mm.tag||'';if(mm.acct)$('#qa-acct').value=mm.acct}
+    else{const c=catFor(v,-1);if(c!=='Uncategorized'&&has(c))$('#qa-cat').value=c}
   });
   f.addEventListener('submit',async e=>{
     e.preventDefault();
@@ -41,6 +42,6 @@ export function wireQA(){
     if(!(amt>0)||!desc||!date){toast(T('Add a date, an amount and a merchant'));return}
     const t={id:uid(),date,desc,amt:-r2(amt),cat:$('#qa-cat').value,acct:$('#qa-acct').value,tag:$('#qa-tag').value.trim()};
     await addTx(t);learn(t);toast(T('Logged {amt} at {merchant}',{amt:f2(amt),merchant:desc}));
-    const keepDate=date;render();const nd=$('#qa-date');if(nd){nd.value=keepDate;$('#qa-amt').focus()}
+    await render();const nd=$('#qa-date');if(nd){nd.value=date;$('#qa-amt').focus()}
   });
 }

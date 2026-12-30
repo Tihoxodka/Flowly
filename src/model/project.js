@@ -1,10 +1,11 @@
 import {NOSPEND} from '../core/constants.js';
 import {monthIndex,monthKeyOf} from '../core/dates.js';
 import {r2} from '../core/format.js';
+import {dict} from '../core/util.js';
 import {acct,isDebt,rate} from './accounts.js';
 import {bizBefore} from './holidays.js';
 import {afterBal,hsaNow,isHSA} from './hsa.js';
-import {kickoffDay,startDay,evs} from './schedule.js';
+import {build,kickoffDay,startDay,evs} from './schedule.js';
 import {state} from '../state.js';
 /* how an event moves one account's balance */
 function applyEv(bal,hold,e){
@@ -61,11 +62,33 @@ export function sinceKick(a){
 }
 /** Checking, savings or cash @param {Account} a */
 export const isCash=a=>['checking','savings','cash'].includes(a?.type);
+/* what a checked-off event does to the cash account it's on; null for other accounts */
+const paidOf=e=>isCash(acct(e.acct))?{a:e.acct,v:r2((e.t==='out'?-1:1)*e.amt),d:e.date}:null;
+/** What the checked-off events did, by event key: from the schedule while it still has the event, else as it was kept in
+ * plan.paid (a card's earlier statements, last month's interest, a deleted bill) @param {string} [from] skips events due well before this date */
+function paidNow(from){
+  const out=dict(),months={},i0=from?monthIndex(from)-1:-Infinity;
+  for(const k of Object.keys(state.plan.done)){
+    const d=k.match(/:(\d{4}-\d{2}-\d{2})$/)?.[1];if(!d)continue;
+    const i=monthIndex(d);if(i<i0)continue;
+    const e=(months[i]=months[i]||build(Math.floor(i/12),i%12)).find(x=>x.key===k),p=e?paidOf(e):state.plan.paid?.[k];
+    if(p)out[k]=p;
+  }
+  return out;
+}
+/** Keeps what each checked-off event did to its cash account, so the balance doesn't change when the schedule moves on;
+ * call it after checking off or changing an event. True if anything changed @returns {boolean} */
+export function keepPaid(){
+  const was=JSON.stringify(Object.entries(state.plan.paid||{}).sort());
+  state.plan.paid=paidNow();
+  return JSON.stringify(Object.entries(state.plan.paid).sort())!==was;
+}
 /** What a cash account holds now: its recorded balance, plus the scheduled items checked off and the spending logged since.
  * Logged income, bill payments and transfers are left out: scheduled items and transfers already move the balance. @param {Account} a */
 export function cashNow(a){
   const from=a.upd||'';if(!from)return +a.bal||0;
-  let s=schedDelta(a,from,state.TODAY,e=>e.date>from&&!!state.plan.done[e.key]).d;
+  let s=0;
+  Object.values(paidNow(from)).forEach(p=>{if(p.a===a.id&&p.d>from)s+=p.v});
   Object.values(state.tx).forEach(m=>m.items.forEach(t=>{if(afterBal(a,t)&&!NOSPEND.includes(t.cat))s+=t.amt}));
   return r2((+a.bal||0)+s);
 }

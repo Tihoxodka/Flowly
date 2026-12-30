@@ -15,7 +15,7 @@
     "prestart": "npm run build",
     "start": "electron .",
     "pretest": "npm run build",
-    "test": "node --test test/",
+    "test": "node --test \"test/*.test.mjs\"",
     "pree2e": "npm run build",
     "e2e": "node test/e2e/run.mjs",
     "dist": "npm run build && electron-builder --mac --arm64",

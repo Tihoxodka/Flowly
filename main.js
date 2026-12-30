@@ -44,7 +44,9 @@ function createWindow() {
 
 /* ---------- local AI through Ollama, for reading statements and talking about spending ---------- */
 // Everything stays on this Mac: Ollama runs the model locally on its default port.
-const OLLAMA = process.env.OLLAMA_HOST ? `http://${process.env.OLLAMA_HOST.replace(/^https?:\/\//, '')}` : 'http://127.0.0.1:11434';
+// OLLAMA_HOST may leave out the port, as in OLLAMA_HOST=0.0.0.0; Ollama then uses its usual one.
+const ollamaHost = (process.env.OLLAMA_HOST || '127.0.0.1').trim().replace(/^https?:\/\//, '').replace(/\/+$/, '');
+const OLLAMA = `http://${/:\d+$/.test(ollamaHost) ? ollamaHost : ollamaHost + ':11434'}`;
 
 async function ollama(route, body, timeoutMs = 300000, stop) {
   const signal = stop ? AbortSignal.any([AbortSignal.timeout(timeoutMs), stop]) : AbortSignal.timeout(timeoutMs);
@@ -207,7 +209,7 @@ ipcMain.handle('sync:list', async e => {
   catch (err) { return []; }
 });
 
-app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+app.on('second-instance', () => { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.focus(); } });
 app.whenReady().then(() => {
   // The page makes no network requests: fonts ship with it, and Ollama is reached from this process.
   // Blocking them means nothing in the page, even injected content, can send data off this Mac.

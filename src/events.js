@@ -7,6 +7,7 @@ import {DESK} from './ai/caps.js';
 import {S,lget,lset,savePlan,saveTx} from './data/storage.js';
 import {openImport} from './import/dialog.js';
 import {acct,snapNW} from './model/accounts.js';
+import {keepPaid} from './model/project.js';
 import {startDay,dueToast,setDue,setPay} from './model/schedule.js';
 import {catList,learn} from './model/spending.js';
 import {srcFor} from './model/transfers.js';
@@ -156,7 +157,7 @@ const setAcct=(b,fn)=>{const a=acct(b.dataset.id);if(a){fn(a);savePlan();paintSo
 /** Changes a plan setting, then saves and repaints @param {()=>void} fn */
 const setPlan=fn=>{fn();savePlan();paintSoon()};
 /** @param {HTMLInputElement} b */
-const setDone=b=>{const k=b.dataset.key;if(b.checked)state.plan.done[k]=1;else delete state.plan.done[k];savePlan()};
+const setDone=b=>{const k=b.dataset.key;if(b.checked)state.plan.done[k]=1;else delete state.plan.done[k];keepPaid();savePlan()};
 
 /** What changing a [data-act] field does, by its data-act. b is the field.
  * @type {Record<string,(b:HTMLInputElement)=>void>} */
@@ -171,7 +172,7 @@ const CHANGE={
   strategy(b){setPlan(()=>{state.plan.strategy=/** @type {Plan['strategy']} */(b.value)})},
   budget(b){const c=state.plan.cats.find(x=>x.name===b.dataset.cat);if(c)setPlan(()=>{c.budget=Math.max(0,num(b))})},
   due(b){if(setDue(b.dataset.key,b.value)){paintSoon();dueToast(b.dataset.key)}},
-  actual(b){if(setActual(b.dataset.key,b.value.trim()))setPlan(()=>{})},
+  actual(b){if(setActual(b.dataset.key,b.value.trim()))setPlan(()=>{keepPaid()})},
   cash(b){setAcct(b,a=>{a.cash=num(b);a.upd=state.TODAY;snapNW()})},
   apy(b){setAcct(b,a=>{a.apy=Math.max(0,num(b))})},
   typ(b){setAcct(b,a=>{a.typ=Math.max(0,num(b))})},

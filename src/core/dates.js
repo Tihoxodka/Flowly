@@ -4,6 +4,8 @@ import {state} from '../state.js';
 export function newDay(){
   const d=new Date(),t=`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
   if(t===state.TODAY)return false;
+  /* someone looking at the current month goes on to the new one; another month they opened stays */
+  if(monthKeyOf(state.view)===state.TODAY.slice(0,7))state.view={y:d.getFullYear(),m:d.getMonth()};
   state.now=d;state.TODAY=t;return true;
 }
 /** A month as one number (year×12 + month), for counting months @param {string} iso 'YYYY-MM-DD' or 'YYYY-MM-…' */

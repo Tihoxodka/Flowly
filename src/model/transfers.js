@@ -1,6 +1,7 @@
 import {r2} from '../core/format.js';
 import {acct,isDebt} from './accounts.js';
 import {hsaNow,isHSA} from './hsa.js';
+import {cashNow,isCash} from './project.js';
 import {state} from '../state.js';
 /* Transfers between accounts.
    Money leaves a cash account, an investment's buying power or an HSA, and goes into one of those,
@@ -9,7 +10,7 @@ import {state} from '../state.js';
 export const XFROM=['checking','savings','cash','investment','hsa'],XTO=[...XFROM,'retirement','credit','loan'];
 const xField=a=>a.type==='investment'?'cash':'bal';
 /** What can be moved out of an account @param {Account} a */
-export const xAvail=a=>a.type==='investment'?+a.cash||0:isHSA(a)?hsaNow(a):+a.bal||0;
+export const xAvail=a=>a.type==='investment'?+a.cash||0:isHSA(a)?hsaNow(a):isCash(a)?cashNow(a):+a.bal||0;
 /* moves amt between two accounts by id; returns a function that undoes it (.goal names the goal it grew), or null */
 export function moveMoney(fromId,toId,amt){
   const from=acct(fromId),to=acct(toId);amt=r2(+amt);
@@ -21,7 +22,12 @@ export function moveMoney(fromId,toId,amt){
   if(isDebt(to)){
     set(to,'bal',Math.max(0,(+to.bal||0)-amt));
     /* paying a card early also pays its statement, so the scheduled payment shrinks */
-    if(to.type==='credit'&&+to.stmt>0)set(to,'stmt',Math.max(0,+to.stmt-amt));
+    if(to.type==='credit'&&+to.stmt>0){
+      set(to,'stmt',Math.max(0,+to.stmt-amt));
+      /* if that payment was already checked off, this transfer is the same money: don't take it from the account twice */
+      const key=`out:c-${to.id}:${to.duedate}`,p=state.plan.paid?.[key];
+      if(p){was.push([()=>state.plan.paid?.[key],'v',p.v]);p.v=-to.stmt||0}
+    }
   }else set(to,xField(to),(+to[xField(to)]||0)+amt);
   /* money into an account a goal is kept in grows that goal: the soonest one not reached yet */
   const g=state.plan.goals.filter(x=>x.acct===to.id&&(+x.saved||0)<(+x.target||0)).sort((x,y)=>(x.date||'9999')<(y.date||'9999')?-1:1)[0];
@@ -31,6 +37,6 @@ export function moveMoney(fromId,toId,amt){
 }
 /** Where the money for a transfer tip could come from: a cash account that has it, savings first, then the biggest @param {Tip} t */
 export function srcFor(t){
-  return state.plan.accounts.filter(a=>['checking','savings','cash'].includes(a.type)&&a.id!==t.acct&&(+a.bal||0)>=t.amount)
-    .sort((x,y)=>Number(y.type==='savings')-Number(x.type==='savings')||(+y.bal||0)-(+x.bal||0))[0];
+  return state.plan.accounts.filter(a=>['checking','savings','cash'].includes(a.type)&&a.id!==t.acct&&xAvail(a)>=t.amount)
+    .sort((x,y)=>Number(y.type==='savings')-Number(x.type==='savings')||xAvail(y)-xAvail(x))[0];
 }
