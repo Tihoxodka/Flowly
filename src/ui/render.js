@@ -1,6 +1,7 @@
 import {monthIndex,monthKeyOf,monthKeyAt} from '../core/dates.js';
 import {monl} from '../core/i18n.js';
 import {$,$$} from '../core/util.js';
+import {publishPlan} from '../data/inbox.js';
 import {allMonths,ensureTx} from '../data/storage.js';
 import {isHSA} from '../model/hsa.js';
 import {isCash,projectNow} from '../model/project.js';
@@ -51,6 +52,7 @@ export function paint(){
   refocus(spot);
   wireQA();wireTips();if(state.tab==='trends')wireAsk();
   if(state.tab==='spend')wireSpend();
+  publishPlan();
 }
 /* After a field changes, repaint once focus has moved on (Tab or a click), so the repaint keeps it where the
    person was going. While a pointer is down, wait for it to come up so the click itself isn't lost. */

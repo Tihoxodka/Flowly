@@ -13,6 +13,7 @@ import { sim } from '../src/model/debt.js';
 import { acct } from '../src/model/accounts.js';
 import { moveMoney } from '../src/model/transfers.js';
 import { monthSpend, spendItems } from '../src/model/spending.js';
+import { expenseTx, planForCompanion } from '../src/model/companion.js';
 import { parseAmount, parseDate, dateOrder, parseCSV, freshRows, aiRows, chunkText, guessColumns, csvRows } from '../src/import/parse.js';
 
 const setData = (p, t) => { state.plan = p; state.tx = t || {}; };
@@ -321,4 +322,32 @@ test('Trends: a month of spending by account, with and without bills', () => {
   assert.equal(monthSpend('2026-03').total, 50, 'a purchase dated after today waits');
   assert.equal(monthSpend('2026-03').allTotal, 1050, 'a bill paid early counts');
   state.TODAY = today;
+});
+
+test('an expense from Ledgewick becomes a purchase, and nothing else', () => {
+  const p = blank();
+  p.accounts = [{ id: 'chk', name: 'Main', type: 'checking', bal: 5 }, { id: 'car', name: 'Loan', type: 'loan', bal: 9 }];
+  p.rules = 'uber = Transport';
+  p.merch = { lidl: { desc: 'Lidl', cat: 'Groceries', tag: 'home', acct: 'chk' }, kiosk: { desc: 'Kiosk', cat: 'Uncategorized', tag: '', acct: '' } };
+  setData(p);
+  const base = { version: 1, date: '2026-03-02', amount: 12.504, currency: 'USD', merchant: ' Coffee\n' };
+  const tx = o => expenseTx({ ...base, ...o }, 'e1');
+  eq(tx({}), { sure: false, t: { id: 'e1', date: '2026-03-02', desc: 'Coffee', amt: -12.5, cat: 'Uncategorized', acct: '', tag: '' } });
+  // named by the person, remembered, by a rule, guessed: in this order
+  const cat = o => { const r = tx({ likelyCategory: 'Shopping', ...o }); return [r.t.cat, r.sure]; };
+  eq(cat({ merchant: 'LIDL', category: 'Other' }), ['Other', true]);
+  eq(cat({ merchant: 'LIDL' }), ['Groceries', true]);
+  eq(cat({ merchant: 'Uber trip' }), ['Transport', true]);
+  eq(cat({ merchant: 'kiosk' }), ['Shopping', false]);
+  eq(cat({ category: 'Income', likelyCategory: 'constructor' }), ['Uncategorized', false], 'only the plan\'s categories');
+  eq([tx({ merchant: 'lidl' }).t.desc, tx({ merchant: 'lidl' }).t.acct, tx({ merchant: 'lidl' }).t.tag], ['Lidl', 'chk', 'home']);
+  eq([tx({ account: 'chk' }).t.acct, tx({ account: 'car' }).t.acct, tx({ account: 'gone' }).t.acct], ['chk', '', '']);
+  for (const bad of [{ version: 2 }, { amount: 0 }, { amount: -5 }, { amount: 0.001 }, { amount: '12' }, { amount: Infinity }, { amount: 1e12 }, { merchant: ' ' }, { merchant: 5 },
+    { date: '2026-02-30' }, { date: '02.03.2026' }, { currency: 'SEK' }, { currency: undefined }]) assert.equal(tx(bad), null, JSON.stringify(bad));
+  for (const junk of [null, 'x', 5, []]) assert.equal(expenseTx(junk, 'e1'), null);
+  // names only: no balances, and no accounts one can't pay with
+  setLang('ru');
+  const told = planForCompanion();
+  setLang('en');
+  eq([told.currency, told.accounts, told.categories.find(c => c.name === 'Groceries').label], ['USD', [{ id: 'chk', name: 'Main' }], 'Продукты']);
 });

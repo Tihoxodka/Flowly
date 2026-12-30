@@ -151,6 +151,48 @@ ipcMain.handle('pdf:text', async (e, bytes) => {
   });
 });
 
+/* ---------- expenses from Ledgewick ---------- */
+// The person's desktop companion (github.com/Tihoxodka/Ledgewick) on this computer logs expenses by leaving a file for each in
+// companion/inbox, also while Flowly is closed. companion/plan.json tells it the currency, the categories and the accounts.
+// The page checks and logs them (src/data/inbox.js); then the file goes, or is renamed to .bad if it makes no sense.
+const COMPANION = path.join(app.getPath('userData'), 'companion'), INBOX = path.join(COMPANION, 'inbox');
+const ENTRY_OK = /^[\w-]{1,64}$/, ENTRY_MAX_BYTES = 20000;
+function watchInbox() {
+  try {
+    fs.mkdirSync(INBOX, { recursive: true, mode: 0o700 });
+    fs.watch(INBOX, (ev, name) => {
+      if (String(name || '.json').endsWith('.json') && win && !win.isDestroyed()) win.webContents.send('inbox:changed');
+    }).on('error', () => {});
+  } catch (err) {} // the page still looks each time the window gets focus
+}
+ipcMain.handle('inbox:publish', async (e, text) => {
+  if (!fromApp(e) || typeof text !== 'string') throw new Error('not allowed');
+  const file = path.join(COMPANION, 'plan.json');
+  await fs.promises.mkdir(INBOX, { recursive: true, mode: 0o700 });
+  await fs.promises.writeFile(file + '.tmp', text, { mode: 0o600 });
+  await fs.promises.rename(file + '.tmp', file);
+  return true;
+});
+ipcMain.handle('inbox:list', async e => {
+  if (!fromApp(e)) return [];
+  const out = [];
+  for (const name of await fs.promises.readdir(INBOX).catch(() => [])) {
+    const id = name.slice(0, -5), file = path.join(INBOX, name);
+    if (!name.endsWith('.json') || !ENTRY_OK.test(id)) continue;
+    try {
+      const st = await fs.promises.lstat(file);
+      out.push({ id, at: st.mtimeMs, text: st.isFile() && st.size <= ENTRY_MAX_BYTES ? await fs.promises.readFile(file, 'utf8') : '' });
+    } catch (err) {} // gone meanwhile
+  }
+  return out.sort((a, b) => a.at - b.at);
+});
+ipcMain.handle('inbox:done', async (e, id, ok) => {
+  if (!fromApp(e) || !ENTRY_OK.test(id)) throw new Error('not allowed');
+  const file = path.join(INBOX, id + '.json');
+  if (ok) await fs.promises.rm(file, { force: true }); else await fs.promises.rename(file, path.join(INBOX, id + '.bad'));
+  return true;
+});
+
 /* ---------- shared folder ---------- */
 // The plan and each month of transactions can also be kept as JSON files in a folder the person picks, normally in
 // iCloud Drive, so another Mac pointed at the same folder shows the same budget. The page merges the copies
@@ -218,6 +260,7 @@ app.whenReady().then(() => {
     { role: 'appMenu' }, { role: 'editMenu' }, { role: 'viewMenu' }, { role: 'windowMenu' }
   ]));
   createWindow();
+  watchInbox();
   watchFolder();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });

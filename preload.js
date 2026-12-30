@@ -1,4 +1,4 @@
-// The page's only way to reach the main process: local AI through Ollama, PDF text, and the shared folder.
+// The page's only way to reach the main process: local AI through Ollama, PDF text, the shared folder, and expenses from Ledgewick.
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('flowlyDesktop', {
@@ -22,5 +22,12 @@ contextBridge.exposeInMainWorld('flowlyDesktop', {
     write: (k, text) => ipcRenderer.invoke('sync:write', k, text),
     list: () => ipcRenderer.invoke('sync:list'),
     onChange: fn => { ipcRenderer.on('sync:changed', (e, k) => fn(k)); }
+  },
+  // Expenses Ledgewick left for Flowly: publish tells it the plan's names, list gives the waiting files, done takes one away
+  inbox: {
+    publish: text => ipcRenderer.invoke('inbox:publish', text),
+    list: () => ipcRenderer.invoke('inbox:list'),
+    done: (id, ok) => ipcRenderer.invoke('inbox:done', id, ok),
+    onChange: fn => { ipcRenderer.on('inbox:changed', () => fn()); }
   }
 });
