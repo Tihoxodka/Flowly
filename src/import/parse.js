@@ -21,7 +21,10 @@ export function parseDate(s,order){
     const dayFirst=a>12?true:b>12?false:(order||(m[2]==='.'?'dmy':'mdy'))==='dmy';
     [mo,d]=dayFirst?[b,a]:[a,b];
   }
-  else if(/[a-z]{3}/i.test(s)){const dt=new Date(s);if(isNaN(+dt))return null;y=dt.getFullYear();mo=dt.getMonth()+1;d=dt.getDate()}
+  else if(/[a-z]{3}/i.test(s)){const dt=new Date(s);if(isNaN(+dt))return null;
+    /* with no year, browsers say 2001 */
+    if(dt.getFullYear()===2001&&!/2001/.test(s)&&(s.match(/\d+/g)||[]).length<2)return null;
+    y=dt.getFullYear();mo=dt.getMonth()+1;d=dt.getDate()}
   else return null;
   if(y<2000||mo<1||mo>12||d<1||d>new Date(y,mo,0).getDate())return null;
   return`${y}-${pad(mo)}-${pad(d)}`;
@@ -106,7 +109,8 @@ export function guessColumns(raw){
   const map=hasH?{date:find(/date/),desc:find(/desc|payee|merchant|memo|name|detail|location/),amt:find(/^amount$|^amt/),
     out:find(/debit|withdraw|money out|paid out/),inn:find(/credit|deposit|money in|paid in/)}:{date:-1,desc:-1,amt:-1,out:-1,inn:-1};
   if(hasH){const pi=find(/post/);if(pi>=0&&/date/.test(H[pi]))map.date=pi}
-  if(hasH&&map.amt<0)map.amt=find(/amount/);
+  /* "Debit Amount" and "Credit Amount" are separate columns, not one amount */
+  if(hasH&&map.amt<0&&!(map.out>=0&&map.inn>=0&&map.out!==map.inn))map.amt=find(/amount/);
   if(map.date<0)map.date=col(x=>!!parseDate(x));
   /* no amount column by name: the last column that's mostly numbers */
   if(map.amt<0&&map.out<0&&map.inn<0){

@@ -9,12 +9,13 @@ import {state} from '../state.js';
     of something replaced what was in state */
 export const S={db:null,uid:null,locked:false,sync:'',changed:null};
 /** The Mac app's shared folder (flowlyDesktop.sync, see preload.js) with the few calls of claude.ai's db used here.
-    A file that isn't a JSON object counts as missing, so the next save replaces it. @param {any} f */
+    A file that isn't a JSON object counts as missing, so the next save replaces it. One that can't be read is an
+    error: it may hold what the other Mac saved, so it must not be replaced. @param {any} f */
 export const folderDb=f=>({
   doc:p=>{
     const k=p.split('/').pop();
     return{
-      get:async()=>{let v=null;try{v=JSON.parse(await f.read(k))}catch(e){}const ok=!!v&&typeof v==='object'&&!Array.isArray(v);return{exists:ok,data:()=>v}},
+      get:async()=>{const t=await f.read(k);let v=null;try{v=JSON.parse(t)}catch(e){}const ok=!!v&&typeof v==='object'&&!Array.isArray(v);return{exists:ok,data:()=>v}},
       set:o=>f.write(k,JSON.stringify(o))
     };
   },
@@ -34,7 +35,8 @@ export const okMsg=()=>S.sync?T('Saved to the shared folder and this device'):S.
     With a shared folder, the two copies merged. @param {string} k */
 export async function sRead(k){
   const l=lget(k);let c=null;
-  if(S.db){const s=await S.db.doc(cpath(k)).get();c=s.exists?clone(s.data()):null}
+  /* a shared folder that can't be read now: work with this device's copy, and saving merges once it can be read */
+  if(S.db)try{const s=await S.db.doc(cpath(k)).get();c=s.exists?clone(s.data()):null}catch(e){if(!S.sync)throw e}
   if(S.sync&&c){
     const r=l?merge(l,c):{doc:c,mine:false,theirs:true};
     /* this device's copy is what the next save is compared with, so it must hold what was read */

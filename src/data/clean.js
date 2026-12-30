@@ -4,12 +4,12 @@ import {dict,uid} from '../core/util.js';
 import {HOLIDAYS} from '../model/holidays.js';
 /** A new, empty plan @returns {Plan} */
 export const blank=()=>({v:2,currency:'USD',numfmt:'',holidays:'',income:[],bills:[],accounts:[],goals:[],cats:DEFAULT_CATS.map(name=>({name,budget:0})),
-  rules:'',done:{},actual:{},applied:{},showPlanned:false,interestIn:false,kickoff:'',kickDone:false,nw:{},merch:{},extra:0,strategy:'avalanche'});
+  rules:'',done:{},paid:{},actual:{},applied:{},showPlanned:false,interestIn:false,kickoff:'',kickDone:false,nw:{},merch:{},extra:0,strategy:'avalanche'});
 /* Saved data is checked before use. A backup file can come from anywhere, so ids, dates and amounts are forced into
    the shapes the app writes itself; text is always escaped when shown. Ids the app makes never change here. */
 export const ISO_D=/^\d{4}-\d{2}-\d{2}$/,ISO_M=/^\d{4}-\d{2}$/,ID_OK=/^[\w.-]{1,64}$/;
 const okId=v=>typeof v==='string'&&ID_OK.test(v);
-const okDate=v=>typeof v==='string'&&ISO_D.test(v)?v:'';
+const okDate=v=>typeof v==='string'&&ISO_D.test(v)&&!isNaN(Date.parse(v+'T12:00:00'))?v:'';
 const fnum=v=>{const n=typeof v==='number'?v:parseFloat(v);return Number.isFinite(n)?n:0};
 const NUM_K='amt day2 dom issue bal cash divAmt contrib match cday2 ret ytd apy intday limit dueDay stmt typ apr min lead target saved updAt'.split(' ');
 const DATE_K='date end upd duedate divDate cdate ytdOn'.split(' ');
@@ -37,6 +37,7 @@ export function cleanPlan(p){
     .map(c=>({...c,name:String(c.name),budget:Math.max(0,fnum(c.budget))}));
   p.rules=typeof p.rules==='string'?p.rules:'';
   p.done=cleanMap(p.done,v=>v?1:undefined);
+  p.paid=cleanMap(p.paid,v=>v&&okId(v.a)&&okDate(v.d)?{a:v.a,v:fnum(v.v),d:v.d}:undefined);
   p.actual=cleanMap(p.actual,v=>{const n=typeof v==='number'?v:parseFloat(v);return Number.isFinite(n)?n:undefined});
   p.payOn=cleanMap(p.payOn,v=>okDate(v)||undefined);
   p.applied=cleanMap(p.applied,v=>v&&(v.f==='bal'||v.f==='cash')?{f:v.f,v:fnum(v.v)}:undefined);

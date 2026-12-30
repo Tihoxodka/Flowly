@@ -36,5 +36,5 @@ export function sim(extra,strat,roll){
     for(const d of act){if(pool<=0)break;const p=Math.min(pool,d.bal);d.bal-=p;pool-=p}
     ds.forEach(d=>{if(d.bal<=0.005&&done[d.id]==null){done[d.id]=m;freed+=d.min}});
   }
-  return{done,interest,last:Math.max(...Object.values(done))};
+  return{ids:ds.map(d=>d.id),done,interest,last:ds.every(d=>done[d.id]!=null)?Math.max(...Object.values(done)):null};
 }

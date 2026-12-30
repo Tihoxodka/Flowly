@@ -16,6 +16,7 @@
  * @property {Cat[]} cats budget categories, in the order shown
  * @property {string} rules category rules, one "keyword = Category" per line
  * @property {Record<string,1>} done event keys checked off as done
+ * @property {Record<string,{a:string,v:number,d:string}>} paid what a checked-off event did to a cash account: account id, balance change, date (see keepPaid())
  * @property {Record<string,number>} actual event key → the actual amount (or a variable bill's amount due)
  * @property {Record<string,{f:'bal'|'cash',v:number}>} applied dividend amounts already added to an account, so a change can undo them
  * @property {Record<string,string>} [payOn] event key → a moved pay date
@@ -126,7 +127,7 @@
  * @property {number} [after] the account's projected balance after it @property {boolean} [debt] @property {number} [short] how much it overdraws
  */
 
-/** When each debt is paid off (month index by account id), the interest paid, and the last month; see sim() @typedef {{done:Record<string,number>,interest:number,last:number}} Payoff */
+/** When each debt is paid off (month index by account id; missing if it isn't within 50 years), the debts counted, the interest paid, and the last month (null if some debt isn't paid off); see sim() @typedef {{ids:string[],done:Record<string,number>,interest:number,last:number|null}} Payoff */
 
 /**
  * A warning that an account would go below zero: move money in by the deadline.

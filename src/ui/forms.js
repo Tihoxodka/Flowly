@@ -7,6 +7,7 @@ import {savePlan,saveTx} from '../data/storage.js';
 import {acct,acctName,isDebt,snapNW} from '../model/accounts.js';
 import {HOLIDAYS} from '../model/holidays.js';
 import {isHSA} from '../model/hsa.js';
+import {cashNow,isCash,keepPaid} from '../model/project.js';
 import {ISSUE_DAYS,startDay,nextDue} from '../model/schedule.js';
 import {addTx,catFor,catList,learn,tagList} from '../model/spending.js';
 import {XFROM,XTO,moveMoney,xAvail} from '../model/transfers.js';
@@ -22,6 +23,8 @@ const acctsOf=(types,none=T('— none —'))=>[['',none],...state.plan.accounts.
 /** accounts you can pay with */
 export const spendOpts=()=>acctsOf(['checking','savings','cash','credit','hsa']);
 const debtOpts=()=>[['',T('— none —')],...state.plan.accounts.filter(isDebt).map(a=>[a.id,a.name])];
+/** category choices, with the item's own one even if it was removed, so saving doesn't change it @param {string[]} cats @param {string} [cur] */
+const catOpts=(cats,cur)=>[...new Set(cur?[...cats,cur]:cats)].map(c=>[c,cn(c)]);
 const freqF=dateLabel=>[
   {k:'freq',l:'How often',t:'select',opts:tOpts(FREQS)},
   {k:'date',l:dateLabel,t:'date',req:1,help:'Any date on the schedule. It sets the day of the month, or the weekday for weekly and every-2-weeks.'},
@@ -42,7 +45,7 @@ export const KINDS={
     {k:'basis',l:'Basis or notes (optional)',ph:'Average of my last 4 quarters',show:o=>o.variable},
     ...freqF('First or next deposit date'),
     {k:'acct',l:'Deposit into',t:'select',opts:assetOpts()}]},
-  bills:{label:'bill',def:()=>({freq:'monthly',date:startDay(),cat:state.plan.cats[0]?.name||'Other'}),fields:()=>[
+  bills:{label:'bill',def:()=>({freq:'monthly',date:startDay(),cat:state.plan.cats[0]?.name||'Other'}),fields:cur=>[
     {k:'name',l:'Bill',req:1,ph:'Rent'},
     {k:'variable',l:'The amount varies (utilities, usage-based)',t:'checkbox'},
     {k:'amt',l:'Amount (your estimate if it varies)',t:'number',req:1},
@@ -52,7 +55,7 @@ export const KINDS={
     {k:'end',l:'Last payment date (optional)',t:'date',show:o=>o.freq!=='once',help:'For loans that end, like a car payment.'},
     {k:'acct',l:'Pay from',t:'select',opts:acctOpts(),help:'Pick a card if the bill is charged to it. It then shows up in that card’s next payment.'},
     {k:'to',l:'Pays down a loan (optional)',t:'select',opts:debtOpts(),help:'Each payment lowers that balance by the principal part.'},
-    {k:'cat',l:'Category',t:'select',opts:state.plan.cats.map(c=>[c.name,cn(c.name)])},
+    {k:'cat',l:'Category',t:'select',opts:catOpts(state.plan.cats.map(c=>c.name),cur?.cat)},
     {k:'auto',l:'Autopay is on',t:'checkbox'},
     {k:'planned',l:'Planned (what-if): keep out of totals until I include planned bills',t:'checkbox'}]},
   accounts:{label:'account',def:()=>({type:'checking',divFreq:'quarterly',divMode:'cash',cfreq:'biweekly',cover:'self'}),fields:()=>[
@@ -96,13 +99,16 @@ export const KINDS={
 /** Adds or edits an item of a plan list @param {string} kind 'income', 'bills', 'accounts' or 'goals' @param {string} [id] */
 export function edit(kind,id){
   const K=KINDS[kind],list=state.plan[kind],cur=id?list.find(x=>x.id===id):null;
-  openForm(T(id?'Edit {what}':'Add {what}',{what:T(K.label)}),K.fields(),cur||K.def(),o=>{
+  /* a cash account's form shows what it holds now, as the Accounts tab does */
+  const now=kind==='accounts'&&isCash(cur)?cashNow(cur):null,type=cur?.type;
+  openForm(T(id?'Edit {what}':'Add {what}',{what:T(K.label)}),K.fields(cur),now==null?cur||K.def():{...cur,bal:now},o=>{
+    const same=now!=null&&o.type===type&&o.bal===now;if(same)o.bal=+cur.bal||0;
     const was=cur?{bal:+cur.bal||0,ytd:+cur.ytd||0}:null;
-    if(cur)Object.assign(cur,o);else list.push({id:uid(),...o});
+    keepPaid();if(cur)Object.assign(cur,o);else list.push({id:uid(),...o});
     if(kind==='accounts'){
       const a=cur||list[list.length-1];
-      /* an HSA balance date only moves when the balance does, so card purchases logged since stay counted */
-      if(!isHSA(a)||!was||was.bal!==(+a.bal||0)){a.upd=state.TODAY;a.updAt=Date.now()}
+      /* a cash account's or HSA's balance date only moves when the balance does, so what was logged since stays counted */
+      if(!(same&&a.upd)&&(!isHSA(a)||!was||was.bal!==(+a.bal||0))){a.upd=state.TODAY;a.updAt=Date.now()}
       if(isHSA(a)&&(!was||was.ytd!==(+a.ytd||0)))a.ytdOn=state.TODAY;
       syncDue(a);snapNW();
     }
@@ -121,7 +127,7 @@ export function nextStmt(id){
   /** @type {Field[]} */
   const fields=[{k:'stmt',l:T('Statement balance, due {date}',{date:wdl(nd)}),t:'number',req:1},{k:'bal',l:'Owed now (optional)',t:'number',ph:String(+a.bal||0)}];
   openForm(T('New statement for {name}',{name:a.name}),fields,{},o=>{
-    a.stmt=Math.max(0,r2(o.stmt));a.duedate=nd;if(o.bal)a.bal=r2(o.bal);a.upd=state.TODAY;
+    keepPaid();a.stmt=Math.max(0,r2(o.stmt));a.duedate=nd;if(o.bal)a.bal=r2(o.bal);a.upd=state.TODAY;
     snapNW();savePlan();render();
     toast(T('{name}: {amt} due {date}',{name:a.name,amt:f2(a.stmt),date:dl(nd)}));
   });
@@ -158,21 +164,21 @@ export function transfer(pre={}){
 /** Deletes an item of a plan list, after asking @param {string} kind @param {string} id */
 export function del(kind,id){
   const it=state.plan[kind].find(x=>x.id===id);if(!it)return;
-  ask(T('Delete “{name}”?',{name:it.name}),T('Delete'),()=>{state.plan[kind]=state.plan[kind].filter(x=>x.id!==id);savePlan();render()});
+  ask(T('Delete “{name}”?',{name:it.name}),T('Delete'),()=>{keepPaid();state.plan[kind]=state.plan[kind].filter(x=>x.id!==id);savePlan();render()});
 }
 /** @returns {Field[]} */
-const txFields=()=>[
+const txFields=old=>[
   {k:'date',l:'Date',t:'date',req:1},{k:'desc',l:'Merchant or description',req:1},
   {k:'kind',l:'Type',t:'select',opts:tOpts([['out','Money out'],['in','Money in']])},
   {k:'amt',l:'Amount',t:'number',req:1},
-  {k:'cat',l:'Category',t:'select',opts:catList().map(c=>[c,cn(c)])},
+  {k:'cat',l:'Category',t:'select',opts:catOpts(catList(),old?.cat)},
   {k:'acct',l:'Account',t:'select',opts:acctOpts()},
   {k:'tag',l:'Tag (optional)',list:tagList(),help:'A label that cuts across categories, like alcohol or work.'}];
 /** Adds a transaction, or edits one of the month shown @param {string} [id] */
 export function editTx(id){
   const m=monthKeyOf(state.view),old=id?state.tx[m].items.find(t=>t.id===id):null;
   const v=old?{...old,kind:old.amt>0?'in':'out',amt:Math.abs(old.amt)}:{date:state.TODAY.slice(0,7)===m?state.TODAY:m+'-01',kind:'out',cat:'Uncategorized'};
-  openForm(old?'Edit transaction':'Add transaction',txFields(),v,async o=>{
+  openForm(old?'Edit transaction':'Add transaction',txFields(old),v,async o=>{
     const t={id:old?.id||uid(),date:o.date,desc:o.desc,amt:o.kind==='in'?Math.abs(o.amt):-Math.abs(o.amt),cat:o.cat,acct:o.acct,tag:o.tag,at:old?.at};
     if(old){state.tx[m].items=state.tx[m].items.filter(x=>x.id!==old.id);saveTx(m)}
     await addTx(t);learn(t);render();
@@ -211,5 +217,5 @@ export function editSettings(){
 /** Adds money to a goal (or takes it out) @param {string} id */
 export function fundGoal(id){
   const g=state.plan.goals.find(x=>x.id===id);
-  openForm(T('Add to “{name}”',{name:g.name}),[{k:'amt',l:'Amount to add (use a negative number to withdraw)',t:'number',req:1}],{},o=>{g.saved=(+g.saved||0)+o.amt;savePlan();render()});
+  openForm(T('Add to “{name}”',{name:g.name}),[{k:'amt',l:'Amount to add (use a negative number to withdraw)',t:'number',req:1}],{},o=>{g.saved=r2((+g.saved||0)+o.amt);savePlan();render()});
 }

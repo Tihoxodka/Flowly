@@ -85,6 +85,7 @@ export const ru={
 "{name} employer match":"Доплата работодателя: {name}",
 "Paid off":"Погашен",
 "Add a payment":"Добавьте платёж",
+"More than 50 years":"Больше 50 лет",
 "Payment ≤ interest":"Платёж ≤ процентов",
 "{payments}, done {month} {y}":"{payments}, погашение — {month} {y}",
 "Cancel":"Отмена",

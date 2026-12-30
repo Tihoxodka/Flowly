@@ -17,9 +17,9 @@ const monOf=m=>mon(+m.slice(5)-1);
 /** @typedef {import('../model/spending.js').MonthSpend} MonthSpend */
 /** @typedef {{names:string[],col:(s:string,i:number)=>string,val:(d:MonthSpend,s:string)=>number,has:(s:string,cat:string)=>boolean}} Series the top categories, and Other */
 /** The biggest categories over the months, with the rest as Other @param {MonthSpend[]} data @returns {Series} */
-function topSeries(data){
+export function topSeries(data){
   const tot=dict();data.forEach(d=>Object.entries(d.by).forEach(([k,v])=>tot[k]=(tot[k]||0)+v));
-  const ranked=Object.keys(tot).sort((a,b)=>tot[b]-tot[a]),top=ranked.slice(0,ranked.length>5?4:5);
+  const ranked=Object.keys(tot).sort((a,b)=>tot[b]-tot[a]),top=ranked.filter(k=>k!=='Other').slice(0,ranked.length>5?4:5); // a category named Other goes with the rest
   return{names:[...top,...(ranked.length>top.length?['Other']:[])],col:(s,i)=>s==='Other'?'var(--s0)':`var(--s${i+1})`,
     val:(d,s)=>s==='Other'?Object.entries(d.by).filter(([k])=>!top.includes(k)).reduce((a,[,v])=>a+v,0):(d.by[s]||0),
     has:(s,cat)=>s==='Other'?!top.includes(cat):cat===s};
