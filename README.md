@@ -60,6 +60,12 @@ Drop in a PDF statement or a screenshot and a model running **on your own Mac** 
 
 For scanned PDFs, import screenshots of the pages instead.
 
+## Log expenses by voice *(optional)*
+
+[Ledgewick](https://github.com/Tihoxodka/Ledgewick), a desktop companion, can log purchases for you: say "I spent 12 on coffee" and it shows up in Flowly, with Undo. Both apps have to be on the same computer. Open Flowly once so that Ledgewick finds it; after that Flowly may be closed, and what you log waits until you open it.
+
+Flowly gives Ledgewick only the currency and the names of your categories and accounts, in the folder `companion` next to its data. Amounts and balances stay in Flowly. Ledgewick passes those names to its own server, the one you set up for it.
+
 ## Install
 
 **Mac app** (Apple Silicon; Intel should work):
@@ -83,6 +89,7 @@ Then open `dist/index.html`. Data stays in that browser, so use the same one eac
 
 - **Back up** with **Download backup** at the bottom of the page. **Restore from backup** also moves data between the browser and the Mac app.
 - **Share one budget between two Macs** with **Shared folder** at the bottom of the Mac app. Choose a folder that syncs (make one in iCloud Drive and share it with the other person, or use Dropbox, Syncthing or a network drive), then choose the same folder on the other Mac. What each Mac already has is combined, and from then on each shows what the other changes, a few seconds after the folder syncs. Both can have the app open and edit at once: changes are merged one transaction, bill, account or setting at a time, and only when both change the same one does the later change win. Each Mac keeps its own full copy, so it works offline and catches up afterwards.
+- If you use Ledgewick, it hands expenses to Flowly through the folder `companion`, on this computer and not over the network.
 - Nothing is sent anywhere by the app. The Mac app blocks all network requests from the page; its only connection is to Ollama on your Mac. With a shared folder, the files in it (`plan.json` and a `tx-YYYY-MM.json` per month) travel through whichever sync service you chose.
 - Data is stored unencrypted (on the Mac, in `~/Library/Application Support/Flowly`). Turn on FileVault, and only restore backups you made yourself.
 

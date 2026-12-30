@@ -229,6 +229,44 @@ async function sync() {
   check(await js(`!document.querySelector('[data-act="tdel"][data-id="tb05"]') && document.querySelector('#main').innerText.includes('From the other Mac')`), 'the screen should still show the merged month');
 }
 
+// Expenses from Ledgewick, with the test as Ledgewick: one that waited while Flowly was closed, then more while it is open.
+const inbox = path.join(userData, 'companion', 'inbox');
+const leave = (id, o) => { const f = path.join(inbox, id); fs.writeFileSync(f + '.tmp', JSON.stringify({ version: 1, date: '2026-11-18', currency: 'USD', ...o })); fs.renameSync(f + '.tmp', f + '.json'); };
+if (suite === 'companion') { fs.mkdirSync(inbox, { recursive: true }); leave('waited', { amount: 4.5, merchant: 'Waited' }); }
+async function companion() {
+  const until = async (fn, what) => { const t = Date.now(); while (Date.now() - t < 8000) { if (await fn()) return; await sleep(40); } throw new Error('timed out waiting for ' + what); };
+  const check = (cond, msg) => { if (!cond) problems.push('companion: ' + msg); };
+  const items = () => js(`JSON.parse(localStorage.getItem('budgeter:tx-2026-11')).items`);
+  const gone = id => !fs.existsSync(path.join(inbox, id + '.json'));
+  check(gone('waited') && !fs.existsSync(path.join(inbox, 'waited.bad')), 'the expense that waited should be logged at the start');
+  const plan = () => JSON.parse(fs.readFileSync(path.join(userData, 'companion', 'plan.json'), 'utf8'));
+  await until(() => plan().categories.some(c => c.name === 'Pets') && plan().accounts.some(a => a.id === 'chk'), 'the restored plan to reach Ledgewick');
+  check(!/bal|budget/.test(JSON.stringify(plan())), 'only names should be told');
+  await tab('spend');
+  // a half-filled form stays, and the expense is saved all the same
+  await js(`document.querySelector('#qa-desc').value = 'half'`);
+  leave('one', { amount: 12.25, merchant: 'By voice', category: 'Pets', account: 'chk' });
+  await until(() => gone('one'), 'the expense to be logged');
+  const t = (await items()).find(x => x.id === 'one');
+  check(t && t.amt === -12.25 && t.cat === 'Pets' && t.acct === 'chk' && t.date === '2026-11-18', 'logged as ' + JSON.stringify(t));
+  check(await js(`document.querySelector('#qa-desc').value`) === 'half', 'the form should not be emptied');
+  await js(`document.querySelector('#qa-desc').value = ''`);
+  await waitFor(`document.querySelector('#main').innerText.includes('By voice')`, 'the expense to appear');
+  // the same entry again changes nothing, one that makes no sense is put aside
+  leave('one', { amount: 12.25, merchant: 'By voice' });
+  await until(() => gone('one'), 'the repeated entry to be taken');
+  check((await items()).filter(x => x.id === 'one').length === 1, 'the same entry was logged twice');
+  leave('odd', { amount: -5, merchant: 'Odd' });
+  await until(() => fs.existsSync(path.join(inbox, 'odd.bad')), 'the wrong entry to be put aside');
+  leave('undone', { amount: 3, merchant: 'Undone' });
+  await until(() => gone('undone'), 'the last expense to be logged');
+  await waitFor(`[...document.querySelectorAll('.toast')].some(e => e.textContent.includes('Undone'))`, 'the toast');
+  await js(`[...document.querySelectorAll('.toast')].find(e => e.textContent.includes('Undone')).querySelector('.lnk').click()`);
+  await settle();
+  const left = await items();
+  check(!left.some(x => x.id === 'undone') && left.some(x => x.id === 'one') && left.some(x => x.id === 'tb05'), 'Undo should take back only the last one');
+}
+
 app.on('browser-window-created', (e, w) => {
   if (win) return;
   win = w;
@@ -240,7 +278,7 @@ app.on('browser-window-created', (e, w) => {
         if (!fs.existsSync(oldMark)) problems.push('migrate: the old Budgeter data is gone');
       } else {
         await start();
-        if (suite === 'walk') await walk(); else if (suite === 'sync') await sync(); else await transfer();
+        if (suite === 'walk') await walk(); else if (suite === 'companion') await companion(); else if (suite === 'sync') await sync(); else await transfer();
       }
     } catch (err) { failed = err.stack || String(err); }
     fs.writeFileSync(outFile, JSON.stringify({ problems, failed, snaps, english: [...english].map(([s, step]) => ({ s, step })) }, null, 1));

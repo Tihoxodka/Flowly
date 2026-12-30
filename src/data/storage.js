@@ -55,7 +55,7 @@ function flushKey(k){
 /* ---- shared folder: another Mac writes the same files, so every save merges with what's there first ---- */
 const cur=k=>k==='plan'?state.plan:state.tx[k.slice(3)];
 /* a repaint now would lose something: an open dialog, or a field someone is typing in */
-const busy=()=>{
+export const busy=()=>{
   const a=/** @type {any} */(document.activeElement);
   return!!$('dialog[open]')||(document.hasFocus()&&!!a&&/^(INPUT|TEXTAREA)$/.test(a.tagName)&&a.value!==a.defaultValue);
 };

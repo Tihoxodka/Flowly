@@ -641,4 +641,8 @@ export const ru={
 "Transfer from {name}":"Перевод с {name}",
 "Goal “{name}” grew by {amt}":"Цель «{name}» выросла на {amt}",
 "A transfer can’t be dated in the future.":"Дата перевода не может быть в будущем.",
+/* expenses from Ledgewick */
+"Logged from Ledgewick: {what}":"Записано из Ledgewick: {what}",
+"Logged from Ledgewick: {n}":"Записано расходов из Ledgewick: {n}",
+"An expense from Ledgewick was not logged: check the currency in both apps, then log it again":"Расход из Ledgewick не записан: проверьте валюту в обоих приложениях и запишите его ещё раз"
 };

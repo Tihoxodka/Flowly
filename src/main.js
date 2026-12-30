@@ -5,6 +5,7 @@ import './events.js';
 import {restore} from './data/backup.js';
 import {blank,upgrade} from './data/clean.js';
 import {DESK} from './ai/caps.js';
+import {takeInbox,wireInbox} from './data/inbox.js';
 import {S,allMonths,ensureTx,flushAll,folderDb,lget,moveOldKeys,okMsg,pull,pullAll,sRead,savePlan,status} from './data/storage.js';
 import {state} from './state.js';
 import {chrome,loadTheme} from './ui/chrome.js';
@@ -13,7 +14,7 @@ loadTheme();
 $('#rf').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)restore(f)};
 addEventListener('visibilitychange',()=>{if(document.hidden)flushAll();else if(newDay())render()});
 /* a new day while the app is open: due dates, warnings and "today" move on */
-addEventListener('focus',()=>{if(newDay())render();pullAll()});
+addEventListener('focus',()=>{if(newDay())render();pullAll();takeInbox()});
 setInterval(()=>{if(newDay())render()},60000);
 addEventListener('pagehide',flushAll);
 (async()=>{
@@ -41,6 +42,7 @@ addEventListener('pagehide',flushAll);
   const ui=lget('ui');if(ui&&VIEWS[ui.tab]&&ui.tab!=='kickoff')state.tab=ui.tab;
   if(state.plan.kickoff&&!state.plan.kickDone&&state.plan.accounts.length)state.tab='kickoff';
   render();
+  wireInbox();
   /* every month, so each one is merged with the folder's copy, saved there if it's missing, and kept up to date */
   if(S.sync)allMonths().then(ms=>ms.forEach(ensureTx));
 })();
